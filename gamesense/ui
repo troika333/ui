@@ -1,3 +1,4 @@
+--// Services \\\\--
 local Players           = game:GetService("Players")
 local UserInputService  = game:GetService("UserInputService")
 local TweenService      = game:GetService("TweenService")
@@ -6,19 +7,20 @@ local HttpService       = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 
+--// Library \\\\--
 local Library = {}
 
 Library.Unloaded        = false
 Library.Toggled        = false
-Library.CantDragForced = false
+Library.CantDragForced = false -- when true the window is locked in place (Lock button)
 Library.IsMobile       = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 Library.ScreenGui      = nil
 Library.Window         = nil
 
-Library.Toggles = {}
-Library.Options = {}
+Library.Toggles = {} -- toggle objects        (Toggles.MyToggle.Value)
+Library.Options = {} -- option objects        (Options.MySlider.Value)
 
-Library.Signals = {}
+Library.Signals = {} -- connections cleaned up on Unload
 Library.OnUnloadCallbacks = {}
 
 Library.Notifications = {}
@@ -29,20 +31,22 @@ pcall(function()
 	getgenv().Options = Library.Options
 end)
 
+--// gamesense colour scheme (taken from the skeet source) \\\\--
 Library.Scheme = {
-	WindowBg       = Color3.fromRGB(12, 12, 12),
-	GroupboxBg     = Color3.fromRGB(23, 23, 23),
-	PopupBg        = Color3.fromRGB(34, 33, 34),
-	SelectHover    = Color3.fromRGB(23, 22, 23),
+	WindowBg       = Color3.fromRGB(12, 12, 12),   -- imgui window background
+	GroupboxBg     = Color3.fromRGB(23, 23, 23),   -- groupbox fill
+	PopupBg        = Color3.fromRGB(34, 33, 34),   -- popups / combo lists
+	SelectHover    = Color3.fromRGB(23, 22, 23),   -- selectable hover
 
-	Accent         = Color3.fromRGB(141, 188, 0),
+	Accent         = Color3.fromRGB(141, 188, 0),  -- gamesense green
 
 	Text           = Color3.fromRGB(235, 235, 235),
-	TextDim        = Color3.fromRGB(163, 163, 163),
-	TextFaint      = Color3.fromRGB(92, 92, 92),
-	TextSpecial    = Color3.fromRGB(182, 182, 101),
+	TextDim        = Color3.fromRGB(163, 163, 163), -- combo preview (0.64)
+	TextFaint      = Color3.fromRGB(92, 92, 92),   -- inactive tab text (0.25)
+	TextSpecial    = Color3.fromRGB(182, 182, 101), -- skeet "special" widgets
 	Red            = Color3.fromRGB(255, 80, 80),
 
+	-- widget gradients (top / bottom)
 	CheckboxTop    = Color3.fromRGB(76, 76, 76),
 	CheckboxBottom = Color3.fromRGB(51, 51, 51),
 	CheckboxHotTop = Color3.fromRGB(91, 91, 91),
@@ -66,6 +70,7 @@ Library.Scheme = {
 	Black          = Color3.fromRGB(0, 0, 0),
 	White          = Color3.fromRGB(255, 255, 255),
 
+	-- signature skeet top rainbow
 	GradientColors = {
 		Color3.fromRGB(55, 177, 218),
 		Color3.fromRGB(201, 84, 192),
@@ -73,22 +78,25 @@ Library.Scheme = {
 	},
 }
 
+--// Fonts (skeet uses verdana 12px @ 500x450 -> scaled to 720x600) \\\\--
 Library.Fonts = {
-	Body  = Enum.Font.Verdana,
-	Bold  = Enum.Font.GothamMedium,
-	Name  = Enum.Font.GothamMedium,
+	Body  = Enum.Font.Gotham,        -- regular weight body text (roblox has no verdana enum; gotham regular is the same-family match)
+	Bold  = Enum.Font.GothamMedium,  -- medium weight (slider values / selected items)
+	Name  = Enum.Font.GothamMedium,  -- groupbox names
 }
 
+-- scale factor: skeet window (500x450) -> obsidian window (720x600)
 local SCALE = 1.44
 
 local function s(n)
 	return math.floor(n * SCALE + 0.5)
 end
 
-local function makeTransparency(alpha)
+local function makeTransparency(alpha) -- 0..1 where 1 = fully visible
 	return 1 - alpha
 end
 
+--// Instance creation \\\\--
 local function New(ClassName, Props)
 	local Inst = Instance.new(ClassName)
 	for Prop, Value in pairs(Props) do
@@ -102,6 +110,7 @@ local function New(ClassName, Props)
 	return Inst
 end
 
+-- vertical two-colour gradient frame (skeet widgets are all shaded like this)
 local function VGradFrame(Props, Top, Bottom)
 	local Frame = New("Frame", Props)
 	New("UIGradient", {
@@ -130,6 +139,7 @@ local function ApplyVGradient(Inst, Top, Bottom)
 	})
 end
 
+-- horizontal multi-colour gradient (skeet top rainbow)
 local function HGradient(Inst, Colors)
 	local Keypoints = {}
 	local n = #Colors
@@ -143,6 +153,8 @@ local function HGradient(Inst, Colors)
 	})
 end
 
+-- skeet draws its arrows with two lines; we build them with two rotated bars
+-- Direction: "Down" / "Up" / "Left" / "Right", Size in px
 local function MakeChevron(Parent, Color, Size, Transparency, Direction, ZIndex)
 	Size = Size or 7
 	Transparency = Transparency or 0
@@ -172,20 +184,22 @@ local function MakeChevron(Parent, Color, Size, Transparency, Direction, ZIndex)
 		})
 	end
 
+	-- geometry: the two arms meet at the chevron vertex; each arm is a bar
+	-- rotated +-45 deg around its own center (q = half horizontal arm span)
 	local h = math.floor(barLen * 0.71)
 	local q = math.floor(h / 2)
 	local q2 = math.floor(h / 4)
 
 	if Direction == "Down" then
-		Bar(45, mid - q, mid)
-		Bar(-45, mid + q, mid)
+		Bar(45, mid - q, mid) -- "\" left arm, meets at the bottom vertex
+		Bar(-45, mid + q, mid) -- "/" right arm
 	elseif Direction == "Up" then
 		Bar(-45, mid - q, mid)
 		Bar(45, mid + q, mid)
 	elseif Direction == "Left" then
 		Bar(-45, mid - q2, mid - q2)
 		Bar(45, mid - q2, mid + q2)
-	else
+	else -- Right
 		Bar(45, mid + q2, mid - q2)
 		Bar(-45, mid + q2, mid + q2)
 	end
@@ -193,6 +207,7 @@ local function MakeChevron(Parent, Color, Size, Transparency, Direction, ZIndex)
 	return Holder
 end
 
+-- skeet resize grip: filled right-triangle (built as a staircase)
 local function MakeGrip(Parent, Color, Size)
 	Size = Size or s(7)
 	local Holder = New("Frame", {
@@ -216,6 +231,7 @@ local function MakeGrip(Parent, Color, Size)
 	return Holder
 end
 
+-- 1px line helper (skeet borders are 1px black + 1px white@10%)
 local function BorderLine(Parent, Props)
 	Props = Props or {}
 	Props.BackgroundColor3 = Props.BackgroundColor3 or Library.Scheme.Black
@@ -227,6 +243,7 @@ local function BorderLine(Parent, Props)
 	return New("Frame", Props)
 end
 
+--// Signal management \\\\--
 function Library:GiveSignal(Signal)
 	table.insert(self.Signals, Signal)
 	return Signal
@@ -236,6 +253,7 @@ local function Connect(Parent, Event, Fn)
 	return Library:GiveSignal(Parent[Event]:Connect(Fn))
 end
 
+--// Key names in skeet style ([SHI], [CTR], [MB1], ...) \\\\--
 local KeyNames = {
 	[Enum.UserInputType.MouseButton1] = "[MB1]",
 	[Enum.UserInputType.MouseButton2] = "[MB2]",
@@ -273,6 +291,7 @@ local function GetKeyName(Input)
 	return "[-]"
 end
 
+--// short mouse / touch helpers \\\\--
 local function IsClickInput(Input)
 	return Input.UserInputType == Enum.UserInputType.MouseButton1
 		or Input.UserInputType == Enum.UserInputType.Touch
@@ -287,6 +306,7 @@ local function IsHoverInput(Input)
 		or Input.UserInputType == Enum.UserInputType.Touch
 end
 
+--// padlock icon (drawn with frames - skeet has no emoji) \\\\--
 local function MakePadlock(Parent, Size, BodyColor, ShackleColor)
 	Size = Size or 14
 	local Holder = New("Frame", {
@@ -305,6 +325,7 @@ local function MakePadlock(Parent, Size, BodyColor, ShackleColor)
 		return New("Frame", Props)
 	end
 
+	-- shackle (U shape above the body)
 	F({
 		BackgroundColor3 = ShackleColor,
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -323,6 +344,7 @@ local function MakePadlock(Parent, Size, BodyColor, ShackleColor)
 		Position = UDim2.new(0.5, math.floor(shackleW / 2), 0, bodyH + 1),
 		Size = UDim2.new(0, bar, 0, math.floor(Size * 0.42)),
 	})
+	-- body
 	local Body = VGradFrame({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, 0),
@@ -334,6 +356,7 @@ local function MakePadlock(Parent, Size, BodyColor, ShackleColor)
 	return Holder
 end
 
+--// optional lucide icon module (same provider Obsidian uses, best effort) \\\\--
 local IconModule = nil
 do
 	local ok, module = pcall(function()
@@ -348,6 +371,7 @@ do
 	end
 end
 
+-- renders an icon (lucide name / rbxassetid / fallback letter) into parent
 local function RenderIcon(Parent, Icon, FallbackText, IconSize)
 	IconSize = IconSize or 48
 	local IconData = nil
@@ -395,6 +419,7 @@ local function RenderIcon(Parent, Icon, FallbackText, IconSize)
 		})
 	end
 
+	-- fallback: skeet-style glyph letter
 	local letter = (FallbackText or "?"):sub(1, 1):upper()
 	return New("TextLabel", {
 		BackgroundTransparency = 1,
@@ -407,6 +432,7 @@ local function RenderIcon(Parent, Icon, FallbackText, IconSize)
 	})
 end
 
+--// tooltips (skeet style: dark box, 1px border, instant) \\\\--
 local TooltipFrame = nil
 local function ShowTooltip(Text, X, Y)
 	if not Library.ScreenGui or Text == nil or Text == "" then
@@ -451,6 +477,7 @@ local function HideTooltip()
 	end
 end
 
+-- attaches a hover tooltip to any gui object
 local function SetupTooltip(Obj, TextFn)
 	Connect(Obj, "MouseEnter", function()
 		local Text = typeof(TextFn) == "function" and TextFn() or TextFn
@@ -462,6 +489,7 @@ local function SetupTooltip(Obj, TextFn)
 	Connect(Obj, "MouseLeave", HideTooltip)
 end
 
+--// make a gui object draggable (Obsidian pattern; respects the Lock) \\\\--
 local function MakeDraggable(UI, DragFrame, IgnoreToggled, IsMainWindow)
 	DragFrame = DragFrame or UI
 	local StartPos, FramePos
@@ -481,7 +509,7 @@ local function MakeDraggable(UI, DragFrame, IgnoreToggled, IsMainWindow)
 			return
 		end
 		if IsMainWindow and Library.CantDragForced then
-			return
+			return -- menu is locked in place
 		end
 		StartPos = Input.Position
 		FramePos = UI.Position
@@ -510,6 +538,7 @@ end
 
 Library.MakeDraggable = MakeDraggable
 
+--// popups (skeet popup: bg 34,33,34, padding 3,6, black border) \\\\--
 local function CreatePopup(Width, Height, X, Y)
 	local Popup = New("Frame", {
 		Name = "Popup",
@@ -521,7 +550,7 @@ local function CreatePopup(Width, Height, X, Y)
 		ZIndex = 9000,
 		Parent = Library.ScreenGui,
 	})
-	BorderLine(Popup, {
+	BorderLine(Popup, { -- black border
 		BackgroundColor3 = Library.Scheme.Black,
 		Size = UDim2.new(1, 0, 0, 1),
 	})
@@ -533,6 +562,7 @@ local function CreatePopup(Width, Height, X, Y)
 	return Popup
 end
 
+-- close any open popup (dropdowns, keybind mode menus, "calculate height"...)
 local function ClosePopups()
 	for _, Child in ipairs(Library.ScreenGui:GetChildren()) do
 		if Child.Name == "Popup" then
@@ -543,6 +573,7 @@ end
 
 Library.ClosePopups = ClosePopups
 
+-- detects a click outside a popup to close it
 local function PopupOutsideHandler(Popup)
 	local Conn
 	Conn = Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input)
@@ -563,12 +594,14 @@ local function PopupOutsideHandler(Popup)
 	end))
 end
 
+--// notifications container side \\\\--
 local function GetNotificationArea()
 	return Library.NotificationArea
 end
 
-local AttachGroupboxAPI
+local AttachGroupboxAPI -- forward declaration (Tab methods, defined with the groupbox code)
 
+--// CreateWindow \\\\--
 function Library:CreateWindow(Info)
 	Info = Info or {}
 
@@ -576,12 +609,12 @@ function Library:CreateWindow(Info)
 		Title = Info.Title or "gamesense",
 		Footer = Info.Footer or "",
 		Icon = Info.Icon,
-		Size = Info.Size or UDim2.fromOffset(720, 600),
+		Size = Info.Size or UDim2.fromOffset(720, 600), -- same window size as Obsidian
 		Position = Info.Position,
 		Center = (Info.Center == true) or (Info.Center == nil and Info.Position == nil),
 		AutoShow = (Info.AutoShow ~= false),
 		Resizable = (Info.Resizable ~= false),
-		ToggleKeybind = Info.ToggleKeybind or Enum.KeyCode.RightControl,
+		ToggleKeybind = Info.ToggleKeybind or Enum.KeyCode.RightControl, -- same toggle as Obsidian
 		NotifySide = Info.NotifySide or "Right",
 		ShowCustomCursor = Info.ShowCustomCursor or false,
 		AlwaysOnTop = Info.AlwaysOnTop or false,
@@ -593,6 +626,7 @@ function Library:CreateWindow(Info)
 	Library.ToggleKeybind = WindowInfo.ToggleKeybind
 	Library.ShowCustomCursor = WindowInfo.ShowCustomCursor
 
+	--// ScreenGui (executor-safe parenting) \\\\--
 	local ScreenGui = New("ScreenGui", {
 		Name = "GamesenseUI",
 		ResetOnSpawn = false,
@@ -603,7 +637,7 @@ function Library:CreateWindow(Info)
 
 	do
 		local Parented = false
-		pcall(function()
+		pcall(function() -- synapse
 			if syn and syn.protect_gui then
 				syn.protect_gui(ScreenGui)
 				ScreenGui.Parent = gethui and gethui() or game:GetService("CoreGui")
@@ -632,6 +666,7 @@ function Library:CreateWindow(Info)
 
 	Library.ScreenGui = ScreenGui
 
+	--// modal catcher (blocks game input while the menu is open) \\\\--
 	local Modal = New("TextButton", {
 		Name = "Modal",
 		BackgroundTransparency = 1,
@@ -642,6 +677,7 @@ function Library:CreateWindow(Info)
 		Parent = ScreenGui,
 	})
 
+	--// main frame: skeet window. TextButton so background clicks can drag \\\\--
 	local CanvasGroup = New("CanvasGroup", {
 		Name = "Window",
 		BackgroundTransparency = 1,
@@ -662,6 +698,8 @@ function Library:CreateWindow(Info)
 		Parent = CanvasGroup,
 	})
 
+	-- position (menu appears centered like Obsidian, and afterwards never moves
+	-- on its own - toggling only flips Visible, the position is kept)
 	do
 		local W, H = WindowInfo.Size.X.Offset, WindowInfo.Size.Y.Offset
 		local VW, VH = ScreenGui.AbsoluteSize.X, ScreenGui.AbsoluteSize.Y
@@ -681,6 +719,7 @@ function Library:CreateWindow(Info)
 		end
 	end
 
+	-- skeet outer border: 1px white @ 10% at inset 1
 	BorderLine(MainFrame, {
 		BackgroundColor3 = Library.Scheme.White,
 		BackgroundTransparency = 0.9,
@@ -706,6 +745,7 @@ function Library:CreateWindow(Info)
 		Size = UDim2.new(0, 1, 1, -2),
 	})
 
+	-- skeet content border: 1px white @ 10% at inset 7
 	local function ContentBorder(Parent)
 		BorderLine(Parent, {
 			BackgroundColor3 = Library.Scheme.White,
@@ -734,6 +774,7 @@ function Library:CreateWindow(Info)
 	end
 	ContentBorder(MainFrame)
 
+	--// skeet rainbow top strip \\\\--
 	local GradientStrip = New("Frame", {
 		BackgroundColor3 = Library.Scheme.White,
 		BorderSizePixel = 0,
@@ -742,6 +783,7 @@ function Library:CreateWindow(Info)
 		Parent = MainFrame,
 	})
 	HGradient(GradientStrip, Library.Scheme.GradientColors)
+	-- dark shadow strip under the gradient (skeet: black @ 43%)
 	BorderLine(MainFrame, {
 		BackgroundColor3 = Library.Scheme.Black,
 		BackgroundTransparency = 0.43,
@@ -749,11 +791,12 @@ function Library:CreateWindow(Info)
 		Size = UDim2.new(1, -20, 0, 1),
 	})
 
+	--// sidebar (tabs live here; static border lines skeet draws at x=107/108) \\\\--
 	local function SidebarLine(X)
 		BorderLine(MainFrame, {
 			BackgroundColor3 = Library.Scheme.Black,
 			Position = UDim2.new(0, X, 0, 30),
-			Size = UDim2.new(0, 1, 1, -64),
+			Size = UDim2.new(0, 1, 1, -64), -- stops above the bottom bar
 		})
 		BorderLine(MainFrame, {
 			BackgroundColor3 = Library.Scheme.White,
@@ -785,6 +828,7 @@ function Library:CreateWindow(Info)
 		Parent = TabsHolder,
 	})
 
+	--// bottom bar: title / footer (skeet user-bar spot) \\\\--
 	local BottomBar = New("Frame", {
 		Name = "BottomBar",
 		BackgroundTransparency = 1,
@@ -828,6 +872,7 @@ function Library:CreateWindow(Info)
 		Parent = BottomBar,
 	})
 
+	--// lock button (keeps the menu in place - same Lock feature as Obsidian) \\\\--
 	local LockButton = New("TextButton", {
 		Name = "LockButton",
 		BackgroundTransparency = 1,
@@ -861,6 +906,7 @@ function Library:CreateWindow(Info)
 		return Library.CantDragForced and "unlock menu position" or "lock menu position"
 	end)
 
+	--// Window object \\\\--
 	local Window = {}
 	Window.MainFrame = CanvasGroup
 	Window.ScreenGui = ScreenGui
@@ -886,6 +932,7 @@ function Library:CreateWindow(Info)
 		SetLocked()
 	end)
 
+	--// tab sizing (skeet fills the sidebar with the tab buttons) \\\\--
 	local WindowHeight = WindowInfo.Size.Y.Offset
 
 	local function UpdateTabSizes()
@@ -895,7 +942,7 @@ function Library:CreateWindow(Info)
 		end
 		local Avail = TabsHolder.AbsoluteSize.Y
 		if Avail <= 0 then
-			Avail = WindowHeight - 64
+			Avail = WindowHeight - 64 -- not rendered yet: use the requested size
 		end
 		local TabH = math.min(98, math.floor(Avail / Count))
 		for _, Tab in ipairs(Window.Tabs) do
@@ -916,7 +963,7 @@ function Library:CreateWindow(Info)
 
 		local Button = New("TextButton", {
 			Name = "Tab_" .. Name,
-			BackgroundColor3 = Library.Scheme.WindowBg,
+			BackgroundColor3 = Library.Scheme.WindowBg, -- skeet: unselected tab fill 12,12,12
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = "",
@@ -937,6 +984,7 @@ function Library:CreateWindow(Info)
 		Tab.Button = Button
 		Tab.Icon = Icon
 
+		-- selected tab: black lines at top/bottom + white 5% inner shadows (skeet)
 		local SelectedLines = {}
 		SelectedLines[1] = BorderLine(Button, { Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 1, 0, 1) })
 		SelectedLines[2] = BorderLine(Button, {
@@ -980,7 +1028,7 @@ function Library:CreateWindow(Info)
 			for _, Line in ipairs(SelectedLines) do
 				Line.Visible = true
 			end
-			SetIconTransparency(0.1)
+			SetIconTransparency(0.1) -- skeet: current tab text 0.9 alpha
 		end
 		Tab.SetIconT = SetIconTransparency
 		Tab.IconRender = IconRender
@@ -989,20 +1037,21 @@ function Library:CreateWindow(Info)
 			Tab:Select()
 		end)
 		Connect(Button, "MouseEnter", function()
-			SetIconTransparency(0.5)
+			SetIconTransparency(0.5) -- skeet: hover 0.5
 		end)
 		Connect(Button, "MouseLeave", function()
 			if not Tab.Content.Visible then
-				SetIconTransparency(0.75)
+				SetIconTransparency(0.75) -- skeet: idle 0.25 alpha
 			end
 		end)
 		SetupTooltip(Button, Name)
 
+		-- tab content: two columns of groupboxes (Left / Right, like Obsidian)
 		local Content = New("Frame", {
 			Name = "Content_" .. Name,
 			BackgroundTransparency = 1,
 			Position = UDim2.fromOffset(130, 36),
-			Size = UDim2.new(1, -152, 1, -76),
+			Size = UDim2.new(1, -152, 1, -76), -- stops above the bottom bar
 			Visible = false,
 			Parent = MainFrame,
 		})
@@ -1025,7 +1074,7 @@ function Library:CreateWindow(Info)
 				FillDirection = Enum.FillDirection.Vertical,
 				HorizontalAlignment = Enum.HorizontalAlignment.Left,
 				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 12),
+				Padding = UDim.new(0, 12), -- skeet item spacing 8px scaled
 				Parent = Col,
 			})
 			New("UIPadding", {
@@ -1056,6 +1105,7 @@ function Library:CreateWindow(Info)
 		FooterLabel.Text = Text or ""
 	end
 
+	--// window resizing (skeet corner grip) \\\\--
 	if WindowInfo.Resizable then
 		local GripButton = New("TextButton", {
 			Name = "ResizeGrip",
@@ -1112,6 +1162,7 @@ function Library:CreateWindow(Info)
 		SetupTooltip(GripButton, "resize")
 	end
 
+	-- keep the window inside the screen when the viewport changes
 	Library:GiveSignal(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		local VW = ScreenGui.AbsoluteSize.X
 		local VH = ScreenGui.AbsoluteSize.Y
@@ -1124,8 +1175,10 @@ function Library:CreateWindow(Info)
 		UpdateTabSizes()
 	end))
 
+	--// dragging (whole background, respects the Lock, menu keeps its place) \\\\--
 	MakeDraggable(CanvasGroup, MainFrame, false, true)
 
+	--// toggle (fade, like Obsidian; position is never reset) \\\\--
 	local TweenInfoFade = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 	function Window:Toggle(State)
@@ -1167,6 +1220,7 @@ function Library:CreateWindow(Info)
 
 	Library.Window = Window
 
+	--// mobile toggle & lock buttons (same as Obsidian) \\\\--
 	if Library.IsMobile and WindowInfo.ShowMobileButtons then
 		local function MobileButton(Text, OnClick)
 			local Button = New("TextButton", {
@@ -1212,6 +1266,7 @@ function Library:CreateWindow(Info)
 		end
 	end
 
+	--// notification area \\\\--
 	Library.NotificationArea = New("Frame", {
 		Name = "Notifications",
 		BackgroundTransparency = 1,
@@ -1238,6 +1293,7 @@ function Library:CreateWindow(Info)
 	return Window
 end
 
+--// base option object (Obsidian-style API) \\\\--
 local function CreateBaseObject(Idx)
 	local Object = {}
 	Object.Idx = Idx
@@ -1261,6 +1317,7 @@ local function CreateBaseObject(Idx)
 	return Object
 end
 
+-- normalizes dropdown Values (array or dictionary, like Obsidian)
 local function NormalizeValues(Values)
 	local List, ValueMap = {}, {}
 	if typeof(Values) ~= "table" then
@@ -1277,9 +1334,11 @@ local function NormalizeValues(Values)
 	return List, ValueMap
 end
 
+--// element spacing (skeet: item spacing 8px scaled) \\\\--
 local ITEM_SPACING = s(8)
 
-local AttachWidgetAPI
+--// Groupbox \\\\--
+local AttachWidgetAPI -- forward declaration (widget methods, defined below)
 
 local function CreateGroupbox(Tab, Info)
 	Info = Info or {}
@@ -1288,18 +1347,20 @@ local function CreateGroupbox(Tab, Info)
 
 	local Holder = New("Frame", {
 		Name = "Groupbox_" .. Name,
-		BackgroundColor3 = Library.Scheme.GroupboxBg,
+		BackgroundColor3 = Library.Scheme.GroupboxBg, -- skeet: 23,23,23
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, 100),
 		Parent = Tab.Columns[Side],
 	})
 
+	-- skeet groupbox borders: black @ 43% outer, white @ 10% inner
 	BorderLine(Holder, { BackgroundTransparency = 0.43 })
 	BorderLine(Holder, { Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 0, 1) })
 	BorderLine(Holder, { Position = UDim2.new(0, 1, 1, -2), Size = UDim2.new(1, -2, 0, 1) })
 	BorderLine(Holder, { Position = UDim2.fromOffset(1, 1), Size = UDim2.new(0, 1, 1, -2) })
 	BorderLine(Holder, { Position = UDim2.new(1, -2, 0, 1), Size = UDim2.new(0, 1, 1, -2) })
 
+	-- groupbox name sits on the top border (skeet): cut the border behind the text
 	local GapLine = BorderLine(Holder, {
 		BackgroundColor3 = Library.Scheme.GroupboxBg,
 		Position = UDim2.fromOffset(s(8), -1),
@@ -1312,7 +1373,7 @@ local function CreateGroupbox(Tab, Info)
 		Text = Name,
 		TextSize = s(12),
 		TextColor3 = Library.Scheme.Black,
-		TextTransparency = 0.43,
+		TextTransparency = 0.43, -- skeet name shadow
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Position = UDim2.fromOffset(s(12) + 1, -s(12) + 2),
 		Size = UDim2.new(0, 200, 0, s(12)),
@@ -1332,6 +1393,7 @@ local function CreateGroupbox(Tab, Info)
 		Parent = Holder,
 	})
 
+	-- size the border cut to the real rendered text width (skeet: 8 -> 16 + text width)
 	local function UpdateGap()
 		local w = NameLabel.TextBounds and NameLabel.TextBounds.X or 0
 		if w > 0 then
@@ -1346,6 +1408,7 @@ local function CreateGroupbox(Tab, Info)
 	Groupbox.NameLabel = NameLabel
 	Groupbox.Side = Side
 
+	-- content area (scrolls when the user fixes the height, skeet behaviour)
 	local Content = New("ScrollingFrame", {
 		Name = "Content",
 		BackgroundTransparency = 1,
@@ -1367,12 +1430,13 @@ local function CreateGroupbox(Tab, Info)
 		Parent = Content,
 	})
 	New("UIPadding", {
-		PaddingLeft = UDim.new(0, s(17)),
+		PaddingLeft = UDim.new(0, s(17)), -- skeet: elements start 17px into the box
 		PaddingRight = UDim.new(0, s(17)),
 		PaddingBottom = UDim.new(0, s(8)),
 		Parent = Content,
 	})
 
+	-- skeet scroll arrows at the groupbox right edge
 	local ArrowUp, ArrowDown
 	local function UpdateArrows()
 		local CanScroll = Content.AbsoluteCanvasSize.Y > Content.AbsoluteSize.Y + 2
@@ -1393,6 +1457,7 @@ local function CreateGroupbox(Tab, Info)
 	ArrowDown.Position = UDim2.new(1, -s(22), 1, -s(16))
 	ArrowDown.Visible = false
 
+	--// auto height (grows with the content, like Obsidian) \\\\--
 	local AutoHeight = true
 	local function ResizeHeight()
 		if not AutoHeight then
@@ -1405,6 +1470,7 @@ local function CreateGroupbox(Tab, Info)
 	Library:GiveSignal(Content:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(ResizeHeight))
 	Library:GiveSignal(Content:GetPropertyChangedSignal("CanvasPosition"):Connect(UpdateArrows))
 
+	--// skeet resize grip (bottom-right) + right-click "Calculate height" \\\\--
 	local Grip = MakeGrip(Holder, Color3.fromRGB(51, 51, 51), s(7))
 	Grip.Position = UDim2.new(1, -s(9), 1, -s(9))
 
@@ -1428,6 +1494,7 @@ local function CreateGroupbox(Tab, Info)
 		end
 	end
 
+	-- right-click popup: "Calculate height" (skeet exact)
 	Connect(GripHit, "MouseButton2Click", function()
 		ClosePopups()
 		local Pos = GripHit.AbsolutePosition
@@ -1439,7 +1506,7 @@ local function CreateGroupbox(Tab, Info)
 			Text = "Calculate height",
 			Font = Library.Fonts.Body,
 			TextSize = s(12),
-			TextColor3 = AutoHeight and Library.Scheme.Accent or Library.Scheme.Text,
+			TextColor3 = AutoHeight and Library.Scheme.Accent or Library.Scheme.Text, -- skeet: selected = accent
 			Size = UDim2.new(1, -s(6), 1, -s(12)),
 			Position = UDim2.fromOffset(s(3), s(6)),
 			ZIndex = 9001,
@@ -1451,7 +1518,7 @@ local function CreateGroupbox(Tab, Info)
 			ResizeHeight()
 		end)
 		Connect(Item, "MouseEnter", function()
-			Item.BackgroundColor3 = Library.Scheme.SelectHover
+			Item.BackgroundColor3 = Library.Scheme.SelectHover -- skeet: 23,22,23
 		end)
 		Connect(Item, "MouseLeave", function()
 			Item.BackgroundColor3 = Library.Scheme.PopupBg
@@ -1466,7 +1533,7 @@ local function CreateGroupbox(Tab, Info)
 		if AutoHeight then
 			AutoHeight = false
 		end
-		SetGripColor(Library.Scheme.Accent)
+		SetGripColor(Library.Scheme.Accent) -- skeet: grip turns accent while held
 		local Start = Input.Position
 		local StartH = Holder.AbsoluteSize.Y
 		local MoveConn, EndConn
@@ -1487,6 +1554,7 @@ local function CreateGroupbox(Tab, Info)
 		end))
 	end)
 
+	--// widget API \\\\--
 	function Groupbox:Resize(Height)
 		AutoHeight = false
 		Holder.Size = UDim2.new(1, 0, 0, Height)
@@ -1497,6 +1565,7 @@ local function CreateGroupbox(Tab, Info)
 		NameLabel.Text = Text
 	end
 
+	-- every widget lands inside Groupbox.Content
 	function Groupbox:AddElement(Element)
 		Element.Parent = Content
 		return Element
@@ -1514,6 +1583,7 @@ local function CreateGroupbox(Tab, Info)
 	return Groupbox
 end
 
+-- Tab groupbox API (Obsidian style)
 AttachGroupboxAPI = function(Tab)
 	function Tab:AddGroupbox(Info)
 		local Box = CreateGroupbox(Tab, Info)
@@ -1528,6 +1598,7 @@ AttachGroupboxAPI = function(Tab)
 	end
 end
 
+--// widgets: shared helpers \\\\--
 local function MakeRow(Groupbox, Height, Tooltip)
 	local Row = New("Frame", {
 		Name = "Row",
@@ -1541,6 +1612,7 @@ local function MakeRow(Groupbox, Height, Tooltip)
 	return Row
 end
 
+-- right-side attachment zone (color pickers / keybinds on toggles & labels, like Obsidian)
 local function MakeAttachZone(Row)
 	local Zone = New("Frame", {
 		Name = "AttachZone",
@@ -1562,7 +1634,9 @@ local function MakeAttachZone(Row)
 	return Zone
 end
 
-local KeyStates = {}
+--// Key picker (skeet hotkey: label left, [KEY] right; left click rebinds,
+-- right click opens the mode popup: Always / Toggle / Hold / Press) \\\\--
+local KeyStates = {} -- for Hold mode
 Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input)
 	if Input.UserInputType == Enum.UserInputType.Keyboard then
 		KeyStates[Input.KeyCode] = true
@@ -1625,7 +1699,7 @@ local function CreateKeyPicker(Idx, Info, Groupbox, Zone, SyncTarget)
 	Object.Key = ParseKeyBind(Object.Value) or Enum.UserInputType.MouseButton2
 
 	local Listening = false
-	local PressState = false
+	local PressState = false -- internal state for Toggle mode
 
 	local KeyButton = New("TextButton", {
 		Name = "Keybind",
@@ -1712,6 +1786,7 @@ local function CreateKeyPicker(Idx, Info, Groupbox, Zone, SyncTarget)
 		Object.Mode = Mode
 	end
 
+	-- rebind: click, then press any key / mouse button (skeet hotkey)
 	Connect(KeyButton, "MouseButton1Click", function()
 		if Listening then
 			return
@@ -1744,6 +1819,7 @@ local function CreateKeyPicker(Idx, Info, Groupbox, Zone, SyncTarget)
 		end))
 	end)
 
+	-- mode popup (skeet right-click hotkey menu)
 	Connect(KeyButton, "MouseButton2Click", function()
 		ClosePopups()
 		local Pos = KeyButton.AbsolutePosition
@@ -1786,12 +1862,14 @@ local function CreateKeyPicker(Idx, Info, Groupbox, Zone, SyncTarget)
 		SetupTooltip(KeyButton, Info.Tooltip)
 	end
 
+	-- global key handling for the bind itself
 	Connect(UserInputService, "InputBegan", function(Input)
 		if Listening or not Library.Toggled then
 			return
 		end
 		if Input.KeyCode == Object.Key or Input.UserInputType == Object.Key then
 			if Object.SyncTarget then
+				-- sync the parent toggle's state (Obsidian SyncToggleState)
 				if Object.Mode == "Toggle" then
 					PressState = not PressState
 					Object.SyncTarget:SetValue(PressState)
@@ -1823,7 +1901,9 @@ local function CreateKeyPicker(Idx, Info, Groupbox, Zone, SyncTarget)
 	return Object
 end
 
+--// Color picker (skeet ColorEdit: chip on the row, full picker popup) \\\\--
 local function HSVtoRGB(H, S, V)
+	-- h,s,v in 0..1
 	local R, G, B
 	local I = math.floor(H * 6)
 	local F = H * 6 - I
@@ -1959,6 +2039,7 @@ local function CreateColorPicker(Idx, Info, Groupbox, Zone)
 			ZIndex = 9001,
 			Parent = Popup,
 		})
+		-- white -> hue (horizontal)
 		local WhiteLayer = New("Frame", {
 			BackgroundColor3 = Library.Scheme.White,
 			BorderSizePixel = 0,
@@ -1975,6 +2056,7 @@ local function CreateColorPicker(Idx, Info, Groupbox, Zone)
 			}),
 			Parent = WhiteLayer,
 		})
+		-- transparent -> black (vertical)
 		local Dark = New("Frame", {
 			BackgroundColor3 = Library.Scheme.Black,
 			BorderSizePixel = 0,
@@ -2035,6 +2117,7 @@ local function CreateColorPicker(Idx, Info, Groupbox, Zone)
 			end))
 		end)
 
+		-- hue bar
 		local Hue = New("TextButton", {
 			Name = "Hue",
 			BackgroundColor3 = Library.Scheme.White,
@@ -2094,6 +2177,7 @@ local function CreateColorPicker(Idx, Info, Groupbox, Zone)
 			end))
 		end)
 
+		-- alpha bar (only when the picker was created with a transparency value)
 		if Info.Transparency ~= nil then
 			local AlphaHolder = New("Frame", {
 				BackgroundTransparency = 1,
@@ -2146,6 +2230,7 @@ local function CreateColorPicker(Idx, Info, Groupbox, Zone)
 			end)
 		end
 
+		-- hex input
 		local Hex = New("TextBox", {
 			BackgroundColor3 = Library.Scheme.InputBg,
 			BorderSizePixel = 1,
@@ -2181,6 +2266,7 @@ local function CreateColorPicker(Idx, Info, Groupbox, Zone)
 				math.floor(Object.Value.B * 255 + 0.5))
 		end)
 
+		-- keep the hex in sync while dragging
 		Library:GiveSignal(Object:OnChanged(function()
 			Hex.Text = string.format("%02X%02X%02X",
 				math.floor(Object.Value.R * 255 + 0.5),
@@ -2199,6 +2285,7 @@ local function CreateColorPicker(Idx, Info, Groupbox, Zone)
 	return Object
 end
 
+--// Toggle / Checkbox (skeet checkbox: 9x9 gradient box, checked = accent) \\\\--
 local function CreateToggle(Idx, Info, Groupbox)
 	local Object = CreateBaseObject(Idx)
 	Object.Type = "Toggle"
@@ -2226,7 +2313,7 @@ local function CreateToggle(Idx, Info, Groupbox)
 		ZIndex = 3,
 		Parent = Box,
 	})
-	New("UIGradient", {
+	New("UIGradient", { -- skeet: accent gradient, 1.0 top -> 0.6 bottom
 		Rotation = 90,
 		Color = ColorSequence.new(Library.Scheme.Accent, Library.Scheme.Accent),
 		Transparency = NumberSequence.new({
@@ -2238,7 +2325,7 @@ local function CreateToggle(Idx, Info, Groupbox)
 
 	local LabelColor = Library.Scheme.Text
 	if Info.Special then
-		LabelColor = Library.Scheme.TextSpecial
+		LabelColor = Library.Scheme.TextSpecial -- skeet "special" widgets
 	elseif Info.Risky then
 		LabelColor = Library.Scheme.Red
 	end
@@ -2326,6 +2413,7 @@ local function CreateToggle(Idx, Info, Groupbox)
 		Row.Visible = Value and true or false
 	end
 
+	-- Obsidian: Toggle:AddColorPicker / Toggle:AddKeyPicker
 	function Object:AddColorPicker(PIdx, PInfo)
 		if not Zone then
 			Zone = MakeAttachZone(Row)
@@ -2352,6 +2440,7 @@ local function CreateToggle(Idx, Info, Groupbox)
 	return Object
 end
 
+--// Label \\\\--
 local function CreateLabel(Groupbox, Text, DoesWrap, Idx)
 	local Row = MakeRow(Groupbox, 0)
 	local Zone = nil
@@ -2408,6 +2497,7 @@ local function CreateLabel(Groupbox, Text, DoesWrap, Idx)
 	return Object
 end
 
+--// Divider \\\\--
 local function CreateDivider(Groupbox)
 	local Row = MakeRow(Groupbox, s(8))
 	BorderLine(Row, {
@@ -2419,6 +2509,7 @@ local function CreateDivider(Groupbox)
 	return Row
 end
 
+--// Slider (skeet: label above, thin track, accent fill, value at the grab) \\\\--
 local function CreateSlider(Idx, Info, Groupbox)
 	local Object = CreateBaseObject(Idx)
 	Object.Type = "Slider"
@@ -2470,7 +2561,7 @@ local function CreateSlider(Idx, Info, Groupbox)
 		ZIndex = 3,
 		Parent = Track,
 	})
-	New("UIGradient", {
+	New("UIGradient", { -- skeet: accent 1.0 top -> 0.6 bottom
 		Rotation = 90,
 		Color = ColorSequence.new(Library.Scheme.Accent, Library.Scheme.Accent),
 		Transparency = NumberSequence.new({
@@ -2571,6 +2662,7 @@ local function CreateSlider(Idx, Info, Groupbox)
 		end))
 	end)
 
+	-- needs a frame to measure the track width
 	task.defer(ApplyValue)
 	Library:GiveSignal(Track:GetPropertyChangedSignal("AbsoluteSize"):Connect(ApplyValue))
 
@@ -2598,6 +2690,8 @@ local function CreateSlider(Idx, Info, Groupbox)
 	return Object
 end
 
+--// Dropdown (skeet combo: label above, 21px box, gray preview, arrow;
+-- Multi = skeet multicombo with checkbox rows and "-", "a, b, c, ..." preview) \\\\
 local function CreateDropdown(Idx, Info, Groupbox)
 	local Object = CreateBaseObject(Idx)
 	Object.Type = "Dropdown"
@@ -2609,6 +2703,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 
 	local List, ValueMap = NormalizeValues(Info.Values)
 
+	-- player / team dropdowns (Obsidian SpecialType)
 	local function RefreshValues(Values)
 		local NewList, NewMap = NormalizeValues(Values)
 		List = NewList
@@ -2636,7 +2731,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 	end
 
 	local Disabled = Info.Disabled and true or false
-	local Open = false
+	local Open = false -- popup currently open
 
 	local RowHeight = s(12) + 6 + s(21)
 	local Row = MakeRow(Groupbox, RowHeight, Info.Tooltip)
@@ -2677,7 +2772,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 		Font = Library.Fonts.Body,
 		Text = "",
 		TextSize = s(12),
-		TextColor3 = Library.Scheme.TextDim,
+		TextColor3 = Library.Scheme.TextDim, -- skeet preview: 0.64 gray
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -2690,7 +2785,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 	Arrow.AnchorPoint = Vector2.new(1, 0.5)
 	Arrow.Position = UDim2.new(1, -s(9), 0.5, 0)
 
-	local function UpdatePreviewSafe()
+	local function UpdatePreviewSafe() -- forward declared for RefreshValues
 	end
 
 	local function UpdatePreview()
@@ -2702,7 +2797,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 				end
 			end
 			if #Names == 0 then
-				Preview.Text = "-"
+				Preview.Text = "-" -- skeet multicombo empty
 			elseif #Names > 3 then
 				Preview.Text = Names[1] .. ", " .. Names[2] .. ", " .. Names[3] .. ", ..."
 			else
@@ -2714,6 +2809,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 	end
 	UpdatePreviewSafe = UpdatePreview
 
+	-- default value
 	if Object.Multi then
 		Object.Value = {}
 		local Defaults = Info.Default
@@ -2828,7 +2924,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 		end
 
 		local Popup = CreatePopup(BoxWidth, PopH, PX, PY)
-		Popup.Name = "Popup"
+		Popup.Name = "Popup" -- destroyed by ClosePopups
 
 		local ListFrame = New("ScrollingFrame", {
 			BackgroundTransparency = 1,
@@ -2870,10 +2966,10 @@ local function CreateDropdown(Idx, Info, Groupbox)
 					})
 					local ItemLabel = New("TextLabel", {
 						BackgroundTransparency = 1,
-						Font = Selected and Library.Fonts.Bold or Library.Fonts.Body,
+						Font = Selected and Library.Fonts.Bold or Library.Fonts.Body, -- skeet: selected = bold
 						Text = Name,
 						TextSize = s(12),
-						TextColor3 = Selected and Library.Scheme.Accent or Library.Scheme.Text,
+						TextColor3 = Selected and Library.Scheme.Accent or Library.Scheme.Text, -- skeet: selected = accent
 						TextXAlignment = Enum.TextXAlignment.Left,
 						TextYAlignment = Enum.TextYAlignment.Center,
 						Position = UDim2.fromOffset(s(10), 0),
@@ -2916,7 +3012,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 					end
 
 					local function Hover()
-						ItemRow.BackgroundColor3 = Library.Scheme.SelectHover
+						ItemRow.BackgroundColor3 = Library.Scheme.SelectHover -- skeet: 23,22,23
 					end
 					local function Unhover()
 						ItemRow.BackgroundColor3 = Library.Scheme.PopupBg
@@ -2933,7 +3029,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 							end
 							UpdatePreview()
 							FireValue()
-							BuildItems()
+							BuildItems() -- refresh check marks
 						else
 							Object.Value = Name
 							UpdatePreview()
@@ -2989,6 +3085,7 @@ local function CreateDropdown(Idx, Info, Groupbox)
 	return Object
 end
 
+--// Input (skeet text field: dark box with label above) \\\\
 local function CreateInput(Idx, Info, Groupbox)
 	local Object = CreateBaseObject(Idx)
 	Object.Type = "Input"
@@ -3092,11 +3189,12 @@ local function CreateInput(Idx, Info, Groupbox)
 	return Object
 end
 
+--// Button (skeet button: gradient, centered text with shadow) \\\\
 local function CreateButton(Groupbox, Info, Func)
 	local Object = {}
 
 	local Text
-	if typeof(Info) == "string" then
+	if typeof(Info) == "string" then -- AddButton("Text", Func)
 		Text = Info
 	else
 		Text = Info.Text or "button"
@@ -3129,6 +3227,7 @@ local function CreateButton(Groupbox, Info, Func)
 		Color = ColorSequence.new(Library.Scheme.ButtonTop, Library.Scheme.ButtonBottom),
 		Parent = Main,
 	})
+	-- skeet: inner white 10% border
 	BorderLine(Main, {
 		BackgroundColor3 = Library.Scheme.White,
 		BackgroundTransparency = 0.9,
@@ -3155,7 +3254,7 @@ local function CreateButton(Groupbox, Info, Func)
 	})
 
 	local LabelColor = Info.Risky and Library.Scheme.Red or Library.Scheme.Text
-	New("TextLabel", {
+	New("TextLabel", { -- skeet text shadow at +1
 		BackgroundTransparency = 1,
 		Font = Library.Fonts.Body,
 		Text = Text,
@@ -3214,6 +3313,7 @@ local function CreateButton(Groupbox, Info, Func)
 		end
 	end)
 
+	-- sub buttons (Obsidian: MyButton:AddButton)
 	local SubRow, SubCount = nil, 0
 
 	function Object:AddButton(SubInfo)
@@ -3273,6 +3373,7 @@ local function CreateButton(Groupbox, Info, Func)
 			end
 		end)
 
+		-- re-flow the earlier buttons for the new count
 		for _, Child in ipairs(SubRow:GetChildren()) do
 			if Child:IsA("TextButton") then
 				Child.Size = UDim2.new(1 / SubCount, -s(8), 1, 0)
@@ -3297,11 +3398,13 @@ local function CreateButton(Groupbox, Info, Func)
 	return Object
 end
 
+--// wire all widgets onto the groupbox (Obsidian API surface) \\\\
 AttachWidgetAPI = function(Groupbox)
 	function Groupbox:AddToggle(Idx, Info)
 		return CreateToggle(Idx, Info, Groupbox)
 	end
 
+	-- Obsidian's ForceCheckbox: AddToggle and AddCheckbox are identical here
 	Groupbox.AddCheckbox = Groupbox.AddToggle
 
 	function Groupbox:AddSlider(Idx, Info)
@@ -3317,6 +3420,7 @@ AttachWidgetAPI = function(Groupbox)
 	end
 
 	function Groupbox:AddLabel(Text, DoesWrap, Idx)
+		-- AddLabel("text", true, "Idx")  |  AddLabel({Text = .., Size = .., DoesWrap = ..})
 		local Size = nil
 		if typeof(Text) == "table" then
 			local Data = Text
@@ -3345,6 +3449,7 @@ AttachWidgetAPI = function(Groupbox)
 	end
 end
 
+--// notifications (skeet style: dark box, accent underline that depletes) \\\\
 function Library:Notify(Info)
 	if typeof(Info) ~= "table" or not Library.NotificationArea then
 		return
@@ -3416,6 +3521,7 @@ function Library:Notify(Info)
 		Parent = Inner,
 	})
 
+	-- slide in from the notify side
 	local FromRight = Library.NotificationArea.AnchorPoint.X == 1
 	Inner.Position = UDim2.fromOffset(FromRight and 320 or -320, 0)
 	TweenService:Create(Inner, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
@@ -3438,12 +3544,14 @@ function Library:Notify(Info)
 	end)
 end
 
+--// toggle alias \\\\
 function Library:Toggle(State)
 	if Library.Window then
 		Library.Window:Toggle(State)
 	end
 end
 
+--// unload \\\\
 function Library:OnUnload(Fn)
 	table.insert(Library.OnUnloadCallbacks, Fn)
 end
@@ -3471,11 +3579,13 @@ function Library:Unload()
 end
 Library.Destroy = Library.Unload
 
+--// the menu keybind: RightControl by default (same as Obsidian),
+-- rebindable with Library.ToggleKeybind = Options.MenuKeybind \\\\
 do
 	local function ResolveToggleKey()
 		local Key = Library.ToggleKeybind
 		if typeof(Key) == "table" and Key.Key then
-			Key = Key.Key
+			Key = Key.Key -- a key picker object
 		end
 		return Key
 	end
@@ -3504,7 +3614,15 @@ do
 	end))
 end
 
+--// API compat flags (Obsidian properties; no-ops in the gamesense port) \\\\
 Library.ForceCheckbox = false
 Library.ShowToggleFrameInKeybinds = true
 
 return Library
+
+
+
+
+
+
+
