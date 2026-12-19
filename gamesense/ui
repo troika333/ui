@@ -172,7 +172,7 @@ local function GetKeyName(Input)
 		return "MB1"
 	elseif Input.UserInputType == Enum.UserInputType.MouseButton2 then
 		return "MB2"
-	elseif Input.KeyCode ~= Enum.KeyCode.Unknown then
+	elseif Input.KeyCode and Input.KeyCode ~= Enum.KeyCode.Unknown then
 		return Input.KeyCode.Name
 	end
 	return nil
@@ -324,6 +324,7 @@ local function OpenPopup(Popup, Reposition, OnClose)
 	Popup.Parent = PopupLayer
 	Popup.Visible = true
 	Popup.ZIndex = 5
+	Popup.Active = true
 	if CloseCover then
 		CloseCover.Visible = true
 	end
@@ -738,7 +739,7 @@ function Library:CreateWindow(WindowInfo)
 				MainFrame.Size = UDim2.fromOffset(NewX, NewY)
 			end)
 			EndConn = UserInputService.InputEnded:Connect(function(Ended)
-				if Ended.UserInputState == Enum.UserInputState.End then
+				if Ended.UserInputState == Enum.UserInputState.End and Ended.UserInputType == Input.UserInputType then
 					if MoveConn then
 						MoveConn:Disconnect()
 						MoveConn = nil
@@ -2724,6 +2725,7 @@ local function CreateSlider(Host, Idx, Info)
 	end
 
 	local Track = Create("Frame", {
+		Active = true,
 		BackgroundColor3 = Library.Scheme.ItemColor,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(0, Compact and 6 or 22),
@@ -4016,7 +4018,7 @@ local function CreateColorPickerCore(Idx, Info, ParentObject, Swatch)
 				OnMove(Move.Position)
 			end)
 			EndConn = UserInputService.InputEnded:Connect(function(Ended)
-				if Ended.UserInputState == Enum.UserInputState.End then
+				if Ended.UserInputState == Enum.UserInputState.End and Ended.UserInputType == Input.UserInputType then
 					if MoveConn then
 						MoveConn:Disconnect()
 						MoveConn = nil
@@ -4057,7 +4059,8 @@ local function CreateColorPickerCore(Idx, Info, ParentObject, Swatch)
 			TopOffset = 24
 		end
 
-		local SVFrame = Create("Frame", {
+		local SVFrame = Create("ImageButton", {
+			AutoButtonColor = false,
 			BackgroundColor3 = Color3.fromHSV(Picker.Hue, 1, 1),
 			BorderSizePixel = 0,
 			Position = UDim2.fromOffset(8, TopOffset),
@@ -4109,7 +4112,9 @@ local function CreateColorPickerCore(Idx, Info, ParentObject, Swatch)
 		})
 		ApplyStroke(SVCursor, Library.Scheme.DarkColor, 0.3)
 
-		local HueBar = Create("Frame", {
+		local HueBar = Create("TextButton", {
+			AutoButtonColor = false,
+			Text = "",
 			BackgroundColor3 = Library.Scheme.WhiteColor,
 			BorderSizePixel = 0,
 			Position = UDim2.fromOffset(8, TopOffset + 106),
@@ -4143,7 +4148,8 @@ local function CreateColorPickerCore(Idx, Info, ParentObject, Swatch)
 
 		local AlphaBar, AlphaCursor
 		if AlphaEnabled then
-			AlphaBar = Create("Frame", {
+			AlphaBar = Create("ImageButton", {
+				AutoButtonColor = false,
 				BackgroundColor3 = Picker.Value,
 				BorderSizePixel = 0,
 				Position = UDim2.fromOffset(8, TopOffset + 120),
