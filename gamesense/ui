@@ -22,11 +22,20 @@ Library.Toggled = false
 Library.ToggleKeybind = Enum.KeyCode.RightControl
 Library.ShowToggleFrameInKeybinds = true
 Library.ForceCheckbox = false
-Library.ShowCustomCursor = true
 Library.CantDragForced = false
 Library.NotifyOnError = false
+Library.IsMobile = false
+
+pcall(function()
+	Library.DevicePlatform = UserInputService:GetPlatform()
+end)
+if Library.DevicePlatform then
+	Library.IsMobile = Library.DevicePlatform == Enum.Platform.Android or Library.DevicePlatform == Enum.Platform.IOS
+else
+	Library.IsMobile = (UserInputService.TouchEnabled == true) and (UserInputService.MouseEnabled ~= true)
+end
 Library.DPIScale = 1
-Library.CornerRadius = 0
+Library.CornerRadius = 4
 Library.NotifySide = "Right"
 Library.OriginalMinSize = Vector2.new(480, 360)
 Library.MinSize = Vector2.new(480, 360)
@@ -236,9 +245,6 @@ local ActivePopup = nil
 local PopupLoop = nil
 local PopupCloseCallback = nil
 
-local Cursor = nil
-local CursorLoopName = "gamesense_cursor_" .. tostring({}):sub(10)
-
 local function CreateCaret(Parent, Rotation, Color, Size)
 	Size = Size or 7
 	local Holder = Create("Frame", {
@@ -357,7 +363,7 @@ local function GetElementScale(Inst)
 	return Scale > 0 and Scale or 1
 end
 
-local function MakeDraggable(Obj, Handle, ClampToScreen)
+local function MakeDraggable(Obj, Handle, ClampToScreen, IsMainWindow)
 	local StartInput, StartPos, MoveConn, EndConn
 	Handle.InputBegan:Connect(function(Input)
 		if Library.Unloaded then
@@ -366,7 +372,7 @@ local function MakeDraggable(Obj, Handle, ClampToScreen)
 		if not IsClickInput(Input) then
 			return
 		end
-		if Library.CantDragForced then
+		if IsMainWindow and Library.CantDragForced then
 			return
 		end
 		StartInput = Input.Position
@@ -400,48 +406,6 @@ local function MakeDraggable(Obj, Handle, ClampToScreen)
 		end)
 	end)
 end
-
-local function UpdateCursor()
-	if not Cursor then
-		return
-	end
-	local Mouse = LocalPlayer and LocalPlayer:GetMouse()
-	if not Mouse then
-		return
-	end
-	Cursor.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
-end
-
-local function RestoreMouseIcon()
-	pcall(function()
-		UserInputService.MouseIconEnabled = true
-	end)
-	if Cursor then
-		Cursor.Visible = false
-	end
-end
-
-local function EnableCustomCursor()
-	if not Cursor then
-		return
-	end
-	local Mouse = LocalPlayer and LocalPlayer:GetMouse()
-	if not Mouse then
-		return
-	end
-	pcall(function()
-		RunService:UnbindFromRenderStep(CursorLoopName)
-	end)
-	RunService:BindToRenderStep(CursorLoopName, Enum.RenderPriority.Last.Value, function()
-		if Library.Unloaded or not Library.Toggled then
-			RestoreMouseIcon()
-			return
-		end
-		UserInputService.MouseIconEnabled = not Library.ShowCustomCursor
-		UpdateCursor()
-		Cursor.Visible = Library.ShowCustomCursor
-	end)
-end
 local WindowTemplate = {
 	Title = "No Title",
 	Footer = "No Footer",
@@ -451,13 +415,12 @@ local WindowTemplate = {
 	Center = true,
 	Resizable = true,
 	AlwaysOnTop = false,
-	CornerRadius = 0,
+	CornerRadius = 4,
 	NotifySide = "Right",
-	ShowCustomCursor = true,
 	Font = Enum.Font.Arial,
 	ToggleKeybind = Enum.KeyCode.RightControl,
 	ShowMobileButtons = true,
-	MobileButtonsSide = UserInputService.TouchEnabled and "Right" or "Left",
+	MobileButtonsSide = "Left",
 }
 
 local function CreateWindowGui(Info)
@@ -503,7 +466,6 @@ function Library:CreateWindow(WindowInfo)
 
 	Library.CornerRadius = WindowInfo.CornerRadius
 	Library.NotifySide = WindowInfo.NotifySide
-	Library.ShowCustomCursor = WindowInfo.ShowCustomCursor and not UserInputService.TouchEnabled
 	Library.ToggleKeybind = WindowInfo.ToggleKeybind
 
 	local ScreenGui = CreateWindowGui(WindowInfo)
@@ -705,7 +667,7 @@ function Library:CreateWindow(WindowInfo)
 		ZIndex = 7,
 		Parent = MainFrame,
 	})
-	MakeDraggable(MainFrame, DragHandle, true)
+	MakeDraggable(MainFrame, DragHandle, true, true)
 
 	local ResizeGrip = Create("TextButton", {
 		BackgroundTransparency = 1,
@@ -754,7 +716,7 @@ function Library:CreateWindow(WindowInfo)
 	if WindowInfo.Resizable then
 		local StartMouse, StartSize, MoveConn, EndConn
 		ResizeGrip.InputBegan:Connect(function(Input)
-			if Library.Unloaded or Library.CantDragForced then
+			if Library.Unloaded then
 				return
 			end
 			if not IsClickInput(Input) then
@@ -814,30 +776,6 @@ function Library:CreateWindow(WindowInfo)
 			ClosePopup()
 		end
 	end)
-
-	Cursor = Create("Frame", {
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(9, 9),
-		Visible = false,
-		ZIndex = 100,
-		Parent = ScreenGui,
-	})
-	do
-		local function Line(X, Y, W, H)
-			return Create("Frame", {
-				BackgroundColor3 = Library.Scheme.WhiteColor,
-				BorderSizePixel = 0,
-				Position = UDim2.fromOffset(X, Y),
-				Size = UDim2.fromOffset(W, H),
-				Parent = Cursor,
-			})
-		end
-		Line(4, 0, 1, 3)
-		Line(4, 6, 1, 3)
-		Line(0, 4, 3, 1)
-		Line(6, 4, 3, 1)
-		Line(4, 4, 1, 1)
-	end
 
 	Tooltip = Create("Frame", {
 		BackgroundColor3 = Library.Scheme.BackgroundColor,
@@ -1112,11 +1050,6 @@ function Library:Toggle(Value)
 	local Frame = Library.MainFrame
 	if Value then
 		Frame.Visible = true
-		if Library.ShowCustomCursor then
-			EnableCustomCursor()
-		else
-			RestoreMouseIcon()
-		end
 	else
 		ClosePopup()
 		HideTooltip()
@@ -1127,7 +1060,6 @@ function Library:Toggle(Value)
 			end)
 		end
 		Frame.Visible = false
-		RestoreMouseIcon()
 	end
 end
 function Library:CreateWindowAux(Window, WindowInfo)
@@ -1329,7 +1261,7 @@ function Library:CreateWindowAux(Window, WindowInfo)
 
 	Library:SetNotifySide(WindowInfo.NotifySide)
 
-	local function AddDraggableButton(Text, Callback)
+	local function AddDraggableButton(Text, Callback, ExcludeScaling)
 		local Button = Create("TextButton", {
 			AutoButtonColor = false,
 			BackgroundColor3 = Library.Scheme.BackgroundColor,
@@ -1342,7 +1274,7 @@ function Library:CreateWindowAux(Window, WindowInfo)
 			ZIndex = 20,
 			Parent = ScreenGui,
 		})
-		ApplyCorner(Button, 4)
+		ApplyCorner(Button, Library.CornerRadius)
 		Create("UIStroke", {
 			Color = Library.Scheme.DarkColor,
 			Thickness = 1.5,
@@ -1355,7 +1287,9 @@ function Library:CreateWindowAux(Window, WindowInfo)
 			ZIndex = 2,
 			Parent = Button,
 		})
-		AddScale(Button)
+		if not ExcludeScaling then
+			AddScale(Button)
+		end
 
 		local Object = { Button = Button }
 
@@ -1385,35 +1319,37 @@ function Library:CreateWindowAux(Window, WindowInfo)
 
 	Library.AddDraggableButton = AddDraggableButton
 
-	local ToggleButton = AddDraggableButton("Toggle", function()
-		Library:Toggle()
-	end)
+	if Library.IsMobile then
+		local ToggleButton = AddDraggableButton("Toggle", function()
+			Library:Toggle()
+		end, true)
 
-	local LockButton = AddDraggableButton("Lock", function(self)
-		Library.CantDragForced = not Library.CantDragForced
-		self:SetText(Library.CantDragForced and "Unlock" or "Lock")
-	end)
+		local LockButton = AddDraggableButton("Lock", function(self)
+			Library.CantDragForced = not Library.CantDragForced
+			self:SetText(Library.CantDragForced and "Unlock" or "Lock")
+		end, true)
 
-	Window.ToggleButton = ToggleButton
-	Window.LockButton = LockButton
+		if WindowInfo.MobileButtonsSide == "Right" then
+			ToggleButton.Button.AnchorPoint = Vector2.new(1, 0)
+			ToggleButton.Button.Position = UDim2.new(1, -6, 0, 6)
 
-	if WindowInfo.MobileButtonsSide == "Right" then
-		ToggleButton.Button.AnchorPoint = Vector2.new(1, 0)
-		ToggleButton.Button.Position = UDim2.new(1, -6, 0, 6)
+			LockButton.Button.AnchorPoint = Vector2.new(1, 0)
+			LockButton.Button.Position = UDim2.new(1, -(ToggleButton.Button.Size.X.Offset + 12), 0, 6)
+		else
+			ToggleButton.Button.AnchorPoint = Vector2.new(0, 0)
+			ToggleButton.Button.Position = UDim2.fromOffset(6, 6)
 
-		LockButton.Button.AnchorPoint = Vector2.new(1, 0)
-		LockButton.Button.Position = UDim2.new(1, -6, 0, ToggleButton.Button.Size.Y.Offset + 12)
-	else
-		ToggleButton.Button.AnchorPoint = Vector2.new(0, 0)
-		ToggleButton.Button.Position = UDim2.fromOffset(6, 6)
+			LockButton.Button.AnchorPoint = Vector2.new(0, 0)
+			LockButton.Button.Position = UDim2.fromOffset(ToggleButton.Button.Size.X.Offset + 12, 6)
+		end
 
-		LockButton.Button.AnchorPoint = Vector2.new(0, 0)
-		LockButton.Button.Position = UDim2.fromOffset(6, ToggleButton.Button.Size.Y.Offset + 12)
-	end
+		if WindowInfo.ShowMobileButtons == false then
+			ToggleButton.Button.Visible = false
+			LockButton.Button.Visible = false
+		end
 
-	if WindowInfo.ShowMobileButtons == false then
-		ToggleButton.Button.Visible = false
-		LockButton.Button.Visible = false
+		Window.ToggleButton = ToggleButton
+		Window.LockButton = LockButton
 	end
 
 	GiveSignal(UserInputService.InputBegan:Connect(function(Input, Processed)
@@ -1493,6 +1429,65 @@ function Library:SetDPIScale(DPI)
 	for _, Scale in ipairs(Library.Scales) do
 		Scale.Scale = Library.DPIScale
 	end
+end
+
+local function IsColorValue(Value)
+	return type(Value) == "table" and type(Value.R) == "number" and type(Value.G) == "number" and type(Value.B) == "number"
+end
+
+function Library:SetTheme(Theme)
+	if type(Theme) ~= "table" then
+		return
+	end
+
+	local Changes = {}
+	for Key, Value in pairs(Theme) do
+		local Old = Library.Scheme[Key]
+		if IsColorValue(Old) and IsColorValue(Value) and (Old.R ~= Value.R or Old.G ~= Value.G or Old.B ~= Value.B) then
+			table.insert(Changes, { Old, Value })
+			Library.Scheme[Key] = Value
+		end
+	end
+
+	if #Changes == 0 then
+		return
+	end
+
+	local function Recolor(Inst)
+		local Props = { "BackgroundColor3", "TextColor3", "ImageColor3" }
+		for _, Pair in ipairs(Changes) do
+			local Old, New = Pair[1], Pair[2]
+			for _, Prop in ipairs(Props) do
+				local Current = Inst[Prop]
+				if IsColorValue(Current) and Current.R == Old.R and Current.G == Old.G and Current.B == Old.B then
+					Inst[Prop] = New
+				end
+			end
+			if Inst.ClassName == "UIStroke" then
+				local Current = Inst.Color
+				if IsColorValue(Current) and Current.R == Old.R and Current.G == Old.G and Current.B == Old.B then
+					Inst.Color = New
+				end
+			end
+		end
+	end
+
+	local Root = Library.ScreenGui
+	if Root then
+		Recolor(Root)
+		for _, Inst in ipairs(Root:GetDescendants()) do
+			Recolor(Inst)
+		end
+	end
+end
+
+function Library:SetThemeColor(Key, Color)
+	if type(Key) ~= "string" or not IsColorValue(Color) then
+		return
+	end
+	local Theme = {}
+	Theme[Key] = Color
+	Library:SetTheme(Theme)
 end
 
 local NotificationCount = 0
@@ -1973,7 +1968,7 @@ local function CreateGroupbox(Tab, Info)
 
 	local StartMouse, StartY, MoveConn, EndConn
 	Grip.InputBegan:Connect(function(Input)
-		if Library.Unloaded or Library.CantDragForced then
+		if Library.Unloaded then
 			return
 		end
 		if not IsClickInput(Input) then
@@ -4392,8 +4387,6 @@ function Library:Unload()
 			Library.ScreenGui:Destroy()
 		end)
 	end
-
-	RestoreMouseIcon()
 end
 
 Library.Destroy = Library.Unload
