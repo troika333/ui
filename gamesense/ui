@@ -457,7 +457,7 @@ local WindowTemplate = {
 	Font = Enum.Font.Arial,
 	ToggleKeybind = Enum.KeyCode.RightControl,
 	ShowMobileButtons = true,
-	MobileButtonsSide = "Left",
+	MobileButtonsSide = UserInputService.TouchEnabled and "Right" or "Left",
 }
 
 local function CreateWindowGui(Info)
@@ -503,7 +503,7 @@ function Library:CreateWindow(WindowInfo)
 
 	Library.CornerRadius = WindowInfo.CornerRadius
 	Library.NotifySide = WindowInfo.NotifySide
-	Library.ShowCustomCursor = WindowInfo.ShowCustomCursor
+	Library.ShowCustomCursor = WindowInfo.ShowCustomCursor and not UserInputService.TouchEnabled
 	Library.ToggleKeybind = WindowInfo.ToggleKeybind
 
 	local ScreenGui = CreateWindowGui(WindowInfo)
@@ -1402,13 +1402,13 @@ function Library:CreateWindowAux(Window, WindowInfo)
 		ToggleButton.Button.Position = UDim2.new(1, -6, 0, 6)
 
 		LockButton.Button.AnchorPoint = Vector2.new(1, 0)
-		LockButton.Button.Position = UDim2.new(1, -(ToggleButton.Button.Size.X.Offset + 12), 0, 6)
+		LockButton.Button.Position = UDim2.new(1, -6, 0, ToggleButton.Button.Size.Y.Offset + 12)
 	else
 		ToggleButton.Button.AnchorPoint = Vector2.new(0, 0)
 		ToggleButton.Button.Position = UDim2.fromOffset(6, 6)
 
 		LockButton.Button.AnchorPoint = Vector2.new(0, 0)
-		LockButton.Button.Position = UDim2.fromOffset(ToggleButton.Button.Size.X.Offset + 12, 6)
+		LockButton.Button.Position = UDim2.fromOffset(6, ToggleButton.Button.Size.Y.Offset + 12)
 	end
 
 	if WindowInfo.ShowMobileButtons == false then
