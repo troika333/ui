@@ -113,6 +113,13 @@ local function GetViewportSize()
 	return Vector2.new(1920, 1080)
 end
 
+local function ClampNum(Value, Min, Max)
+	if Max < Min then
+		Max = Min
+	end
+	return math.clamp(Value, Min, Max)
+end
+
 local function GetTextBounds(Text, Font, Size, Width)
 	local Params = Instance.new("GetTextBoundsParams")
 	Params.Text = Text
@@ -374,8 +381,8 @@ local function MakeDraggable(Obj, Handle, ClampToScreen)
 			if ClampToScreen then
 				local Viewport = GetViewportSize()
 				local Size = Obj.AbsoluteSize
-				X = math.clamp(X, -Size.X + 30, Viewport.X - 30)
-				Y = math.clamp(Y, 0, Viewport.Y - 30)
+				X = ClampNum(X, -Size.X + 30, Viewport.X - 30)
+				Y = ClampNum(Y, 0, Viewport.Y - 30)
 			end
 			Obj.Position = UDim2.fromOffset(X, Y)
 		end)
@@ -503,8 +510,8 @@ function Library:CreateWindow(WindowInfo)
 	Library.ScreenGui = ScreenGui
 
 	local Viewport = GetViewportSize()
-	local SizeX = math.clamp(WindowInfo.Size.X.Offset, Library.MinSize.X, Viewport.X - 64)
-	local SizeY = math.clamp(WindowInfo.Size.Y.Offset, Library.MinSize.Y, Viewport.Y - 64)
+	local SizeX = ClampNum(WindowInfo.Size.X.Offset, Library.MinSize.X, Viewport.X - 64)
+	local SizeY = ClampNum(WindowInfo.Size.Y.Offset, Library.MinSize.Y, Viewport.Y - 64)
 
 	local MainFrame = Create("Frame", {
 		Name = "MainFrame",
@@ -739,8 +746,8 @@ function Library:CreateWindow(WindowInfo)
 		local Scale = GetScale()
 		local X = MainFrame.Position.X.Offset
 		local Y = MainFrame.Position.Y.Offset
-		X = math.clamp(X, -(MainFrame.Size.X.Offset * Scale) + 40, ViewportSize.X - 40)
-		Y = math.clamp(Y, 0, ViewportSize.Y - 40)
+		X = ClampNum(X, -(MainFrame.Size.X.Offset * Scale) + 40, ViewportSize.X - 40)
+		Y = ClampNum(Y, 0, ViewportSize.Y - 40)
 		MainFrame.Position = UDim2.fromOffset(X, Y)
 	end
 
@@ -764,8 +771,8 @@ function Library:CreateWindow(WindowInfo)
 					return
 				end
 				local Delta = (Move.Position - StartMouse) / Scale
-				local NewX = math.clamp(StartSize.X + Delta.X, Library.OriginalMinSize.X, MaxW)
-				local NewY = math.clamp(StartSize.Y + Delta.Y, Library.OriginalMinSize.Y, MaxH)
+				local NewX = ClampNum(StartSize.X + Delta.X, Library.OriginalMinSize.X, MaxW)
+				local NewY = ClampNum(StartSize.Y + Delta.Y, Library.OriginalMinSize.Y, MaxH)
 				MainFrame.Size = UDim2.fromOffset(NewX, NewY)
 			end)
 			EndConn = UserInputService.InputEnded:Connect(function(Ended)
@@ -863,8 +870,8 @@ function Library:CreateWindow(WindowInfo)
 		end
 		local ViewportSize = GetViewportSize()
 		Tooltip.Position = UDim2.fromOffset(
-			math.clamp(Mouse.X + 10, 0, ViewportSize.X - Tooltip.AbsoluteSize.X - 4),
-			math.clamp(Mouse.Y + 18, 0, ViewportSize.Y - Tooltip.AbsoluteSize.Y - 4)
+			ClampNum(Mouse.X + 10, 0, ViewportSize.X - Tooltip.AbsoluteSize.X - 4),
+			ClampNum(Mouse.Y + 18, 0, ViewportSize.Y - Tooltip.AbsoluteSize.Y - 4)
 		)
 	end)
 
@@ -1093,8 +1100,8 @@ function Library:CreateWindow(WindowInfo)
 
 	function Window:Resize(Size)
 		local ViewportSize = GetViewportSize()
-		local NewX = math.clamp(Size.X.Offset, Library.OriginalMinSize.X, ViewportSize.X - 32)
-		local NewY = math.clamp(Size.Y.Offset, Library.OriginalMinSize.Y, ViewportSize.Y - 32)
+		local NewX = ClampNum(Size.X.Offset, Library.OriginalMinSize.X, ViewportSize.X - 32)
+		local NewY = ClampNum(Size.Y.Offset, Library.OriginalMinSize.Y, ViewportSize.Y - 32)
 		MainFrame.Size = UDim2.fromOffset(NewX, NewY)
 		ClampWindow()
 	end
@@ -2691,7 +2698,7 @@ local function CreateSlider(Host, Idx, Info)
 	local Compact = Info.Compact == true
 
 	local Slider = {
-		Value = math.clamp(Info.Default, Min, Max),
+		Value = ClampNum(Info.Default, Min, Max),
 		Min = Min,
 		Max = Max,
 		Type = "Slider",
@@ -2784,7 +2791,7 @@ local function CreateSlider(Host, Idx, Info)
 		Value = tonumber(Value) or Min
 		local Mult = 10 ^ math.max(0, Info.Rounding)
 		Value = math.floor(Value * Mult + 0.5) / Mult
-		Value = math.clamp(Value, Min, Max)
+		Value = ClampNum(Value, Min, Max)
 		Slider.Value = Value
 		UpdateDisplay()
 		if not SkipCallback then
